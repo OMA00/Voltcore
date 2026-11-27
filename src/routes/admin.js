@@ -710,6 +710,69 @@ router.get('/ledger', authenticateAdmin, async (req, res) => {
 })
 
 // ============================================================
+// GET /api/admin/reconciliation
+// ============================================================
+router.get('/reconciliation', authenticateAdmin, async (req, res) => {
+  try {
+    const days = parseInt(req.query.days) || 7
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+
+    const jobs = await prisma.job.findMany({
+      where: {
+        completedAt: { gte: since },
+        providerCostUSD: { not: null }
+      },
+      select: {
+        id: true,
+        gpuType: true,
+        requestedHours: true,
+        billedNGN: true,
+        providerCostUSD: true,
+        fxRateAtProvision: true,
+        providerName: true,
+        completedAt: true
+      }
+    })
+
+    let totalBilled = 0
+    let totalActual = 0
+
+    const rows = jobs.map(j => {
+      const actualNGN = (j.providerCostUSD || 0) * (j.fxRateAtProvision || 1600)
+      const marginNGN = (j.billedNGN || 0) - actualNGN
+      const marginPercent = j.billedNGN > 0 ? (marginNGN / j.billedNGN) * 100 : 0
+
+      totalBilled += j.billedNGN || 0
+      totalActual += actualNGN
+
+      return {
+        jobId: j.id,
+        gpuType: j.gpuType,
+        hours: j.requestedHours,
+        provider: j.providerName,
+        billedNGN: j.billedNGN || 0,
+        actualNGN,
+        marginNGN,
+        marginPercent: parseFloat(marginPercent.toFixed(2))
+      }
+    })
+
+    res.json({
+      period: `Last ${days} days`,
+      jobCount: jobs.length,
+      totalBilledNGN: totalBilled,
+      totalActualNGN: totalActual,
+      grossMarginNGN: totalBilled - totalActual,
+      grossMarginPercent: totalBilled > 0 ? ((totalBilled - totalActual) / totalBilled * 100).toFixed(2) : 0,
+      jobs: rows
+    })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+
+// ============================================================
 // GET /api/admin/ledger/stats
 // ============================================================
 router.get('/ledger/stats', authenticateAdmin, async (req, res) => {

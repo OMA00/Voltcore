@@ -52,6 +52,7 @@ import { notifyJobComplete } from './services/notifications.js'
 import paystackRouter, { captureRawBody } from './routes/paystack.js'
 import walletRouter from './routes/wallet.js'
 import notificationsRouter from './routes/notification.js'
+import { startProviderSync } from './services/providerSync.js'
 
 
 
@@ -178,6 +179,10 @@ const SEED_ON_BOOT = process.env.SEED_ON_BOOT === 'true'
 if (SEED_ON_BOOT) {
   try { await seedCourses() } catch (err) { console.error('Course seed skipped:', err.message) }
 }
+
+await seedProviderCapabilities()
+startProviderSync() // Hourly sync
+
 
 // ============================================================
 // GLOBAL ERROR HANDLER
