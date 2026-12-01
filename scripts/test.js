@@ -53,6 +53,8 @@ Object.assign(env, {
   TELEGRAM_API_ROOT: 'http://127.0.0.1:9', // nothing listens here: tests never reach the real Telegram API
   RUNPOD_API_URL: 'http://127.0.0.1:9',    // ...nor the real RunPod or Vast.ai APIs (fake-server tests override)
   VAST_API_URL: 'http://127.0.0.1:9',
+  FX_PRIMARY_URL: 'http://127.0.0.1:9',    // ...nor the real exchange-rate feeds
+  FX_FALLBACK_URL: 'http://127.0.0.1:9',
   JWT_SECRET: 'test-fake-jwt-secret'
 })
 // @prisma/client loads .env on import; shadow every real name so none leak in.

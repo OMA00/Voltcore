@@ -14,9 +14,9 @@ import { sendToUser } from './services/messenger.js'
 import { acquireBotLock } from './services/botlock.js'
 import inferenceRouter from './routes/inference.js'
 import adminRouter from './routes/admin.js'
-// TODO(gap): fx.js, reconciliation.js and healthCheck.js were imported here but have never
-// existed in any commit. Disabled until they are written (Day 23 audit, gap list).
-// import { startFxRefreshJob } from './services/fx.js'
+import { startFxRefreshJob } from './services/fx.js'
+// TODO(gap): reconciliation.js and healthCheck.js were imported here but have never existed
+// in any commit. Disabled until they are written (Day 23 audit, gap list).
 // import { startNightlyReconciliation } from './services/reconciliation.js'
 // import { startHealthChecks } from './services/healthCheck.js'
 import { startCreditExpiryJob } from './services/creditExpiry.js'
@@ -355,8 +355,8 @@ const PORT = process.env.PORT || 3000
 
 startCreditExpiryJob()
 startTopupReminders()
+startFxRefreshJob() // hourly USD→NGN rate into the Redis cache (no database writes)
 // TODO(gap): modules never written; see imports at the top of this file.
-// startFxRefreshJob()
 // startNightlyReconciliation()
 // startHealthChecks()
 startGrowthTracking()

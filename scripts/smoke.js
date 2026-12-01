@@ -165,6 +165,8 @@ const appEnv = {
   RUNPOD_API_KEY: 'smoke-fake',
   RUNPOD_API_URL: 'http://127.0.0.1:9', // nothing listens here: the smoke run never reaches RunPod
   VAST_API_URL: 'http://127.0.0.1:9',
+  FX_PRIMARY_URL: 'http://127.0.0.1:9', // nor the real exchange-rate feeds (expect an FX warning)
+  FX_FALLBACK_URL: 'http://127.0.0.1:9',
   VAST_API_KEY: 'smoke-fake',
   OPENAI_API_KEY: 'smoke-fake',
   HF_TOKEN: 'smoke-fake',

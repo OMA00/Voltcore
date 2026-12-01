@@ -424,16 +424,21 @@ bot.command('transactions', async (ctx) => {
         )
       }
 
-      // Create the job and take the full price from the wallet in one transaction (pre-pay).
-      // If the balance does not cover it, nothing is created.
-      const { createJobWithHold, enqueueProvisioning } = await import('../services/billing.js')
+      // Check an exchange rate is available, then create the job and take the full price
+      // from the wallet in one transaction (pre-pay). If either check fails, nothing is
+      // created and the wallet is untouched.
+      const { openGpuJob, enqueueProvisioning } = await import('../services/billing.js')
       const { InsufficientBalanceError } = await import('../services/walletLedger.js')
+      const { FxUnavailableError } = await import('../services/fx.js')
       let job
       try {
-        job = await createJobWithHold({
+        ({ job } = await openGpuJob({
           userId: user.id, gpuType: ctx.session.selectedGpu, hours, pricePerHourNGN: ctx.session.pricePerHour
-        })
+        }))
       } catch (err) {
+        if (err instanceof FxUnavailableError) {
+          return ctx.reply("⚠️ GPU rentals are paused for a few minutes while we update our pricing data. Nothing has been taken from your wallet. Please try again shortly.")
+        }
         if (err instanceof InsufficientBalanceError) {
           return ctx.reply(`⚠️ Insufficient balance. You have ₦${err.balance.toLocaleString()}. Need ₦${total.toLocaleString()}.\n\nTo top up, reply with: /topup`)
         }

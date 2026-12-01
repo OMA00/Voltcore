@@ -61,7 +61,8 @@ function fakes({ provisionError = null, provisionResult = null, lookups = [], fa
       sendToUser: async () => {},
       sendToAdmins: async () => { log.admins++ },
       sleep: async () => {},
-      lookupDelayMs: 0
+      lookupDelayMs: 0,
+      getFxRateForJob: async () => ({ rate: 1400, source: 'test', fetchedAt: Date.now(), stale: false })
     }
   }
 }

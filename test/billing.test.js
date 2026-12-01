@@ -30,7 +30,7 @@ function fakeDeps({ terminateOk = true, orphans = [], now = new Date() } = {}) {
 async function runningJob(user, { hours = 4, price = 100, startedAgoMs = 0, now = new Date() } = {}) {
   const job = await createJobWithHold({ userId: user.id, gpuType: '3090', hours, pricePerHourNGN: price })
   assert.equal(await claimForProvisioning(job.id), true)
-  assert.equal(await recordPod(job.id, { providerName: 'runpod', podId: `pod-${job.id}`, billedNGN: hours * price },
+  assert.equal(await recordPod(job.id, { providerName: 'runpod', podId: `pod-${job.id}`, billedNGN: hours * price, fxRate: 1400 },
     new Date(now.getTime() - startedAgoMs)), true)
   return prisma.job.findUnique({ where: { id: job.id } })
 }

@@ -7,7 +7,8 @@ import { getCheapestProvider } from '../providers/provider.router.js'
 import { provisionRunPod } from '../providers/runpod.js'
 import { provisionVastai } from '../providers/vastai.js'
 import { podNameFor, getPodState, terminatePod, findPodsByName } from '../providers/pods.js'
-import { claimForProvisioning, recordPod, completeJob, enqueueProvisioning, hasHold } from './billing.js'
+import { claimForProvisioning, recordPod, completeJob, enqueueProvisioning, hasHold, refundJob } from './billing.js'
+import { getFxRateForJob } from './fx.js'
 import { handleJobFailure } from './failHandler.js'
 import { sendToUser, sendToAdmins } from './messenger.js'
 import { notifyJobComplete } from './notifications.js'
@@ -24,7 +25,9 @@ const defaultDeps = {
   sendToUser,
   sendToAdmins,
   sleep: ms => new Promise(r => setTimeout(r, ms)),
-  lookupDelayMs: 15_000 // a pod created by a timed-out request can take a moment to be listed
+  lookupDelayMs: 15_000, // a pod created by a timed-out request can take a moment to be listed
+  getFxRateForJob,
+  refundJob
 }
 
 /**
@@ -76,10 +79,28 @@ export async function handleProvisionJob(data, queue, deps = {}) {
   }
   if (!(await claimForProvisioning(jobId))) { console.log(`⏭️ Job ${jobId} is ${job.status}; not provisioning`); return { skipped: job.status } }
 
+  // Never provision without a recorded exchange rate. Without one: stop any pod an earlier
+  // attempt may have left, then give the full hold back (our side failed, not the user).
+  const fx = await d.getFxRateForJob()
+  if (!fx) {
+    if ((job.retryCount || 0) > 0) {
+      const prior = await findOwnPod(jobId, d)
+      if (prior.status === 'unknown') return leaveForSweep(jobId, 'no usable exchange rate, and could not check for a pod from the previous attempt', d)
+      if (prior.status === 'adopted' && !(await d.terminatePod(prior.providerName, prior.podId))) {
+        return leaveForSweep(jobId, `no usable exchange rate, and pod ${prior.podId} would not terminate`, d)
+      }
+    }
+    const refund = await d.refundJob(jobId, 'hard_failure', { extraData: { lastError: 'No usable USD→NGN exchange rate' } })
+    await d.sendToUser(job.userId,
+      `⚠️ We couldn't start your GPU job ${jobId.slice(0, 8)} because our pricing data is temporarily unavailable.\n` +
+      (refund.ok ? `₦${refund.refunded.toLocaleString()} has been returned to your wallet. Please try again in a little while.` : 'Our team has been alerted and will sort out your refund.'))
+    return { skipped: 'no-fx-rate', refunded: refund.ok ? refund.refunded : 0 }
+  }
+
   // A retry may follow an attempt whose create call had an unknown outcome: look first.
   if ((job.retryCount || 0) > 0) {
     const prior = await findOwnPod(jobId, d)
-    if (prior.status === 'adopted') return adopt(job, prior, queue, d, started)
+    if (prior.status === 'adopted') return adopt(job, prior, fx, queue, d, started)
     if (prior.status === 'unknown') return leaveForSweep(jobId, 'could not check for a pod from the previous attempt', d)
   }
 
@@ -98,7 +119,8 @@ export async function handleProvisionJob(data, queue, deps = {}) {
       podId: pod.id,
       sshDetails: pod.sshDetails,
       providerCostUSD: (pod.costPerHourUSD || 0) * job.requestedHours,
-      billedNGN: job.totalCostNGN
+      billedNGN: job.totalCostNGN,
+      fxRate: fx.rate // the rate checked just before this pod was created
     })
     if (!saved) {
       console.log(`🛑 Job ${jobId} was cancelled during provisioning; terminating new pod ${pod.id}`)
@@ -113,7 +135,7 @@ export async function handleProvisionJob(data, queue, deps = {}) {
         await d.sleep(d.lookupDelayMs)
         found = await findOwnPod(jobId, d)
       }
-      if (found.status === 'adopted') return adopt(job, found, queue, d, started)
+      if (found.status === 'adopted') return adopt(job, found, fx, queue, d, started)
       if (found.status === 'unknown') return leaveForSweep(jobId, 'create call had an unknown outcome and the pod lookup failed', d)
       console.log(`Job ${jobId}: no pod named ${podNameFor(jobId)} after an unknown outcome; treating as a clean failure`)
     }
@@ -135,14 +157,15 @@ export async function handleProvisionJob(data, queue, deps = {}) {
 }
 
 /** Save a pod we found by name (created by a call whose reply we never got) as this job's pod. */
-async function adopt(job, found, queue, d, started) {
+async function adopt(job, found, fx, queue, d, started) {
   console.log(`🔗 Job ${job.id}: adopting pod ${found.providerName}/${found.podId} found by name`)
   const saved = await recordPod(job.id, {
     providerName: found.providerName,
     podId: found.podId,
     sshDetails: null,
     providerCostUSD: null, // unknown: the create reply that carried the price was lost
-    billedNGN: job.totalCostNGN
+    billedNGN: job.totalCostNGN,
+    fxRate: fx.rate
   })
   if (!saved) {
     console.log(`🛑 Job ${job.id} left provisioning before adoption; terminating ${found.podId}`)

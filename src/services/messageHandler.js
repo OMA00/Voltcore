@@ -4,8 +4,9 @@ import { t, detectLanguage } from './ux.js'
 import { canStartJob, getActiveJobs } from './concurrency.js'
 import { getSession, storeSession, clearSession } from './sessionStore.js'
 import { runSmeInference } from './smeInference.js'
-import { createJobWithHold, enqueueProvisioning } from './billing.js'
+import { openGpuJob, enqueueProvisioning } from './billing.js'
 import { InsufficientBalanceError } from './walletLedger.js'
+import { FxUnavailableError } from './fx.js'
 
 // ============================================================
 // SHARED MESSAGE HANDLER
@@ -151,14 +152,18 @@ export async function handleUserMessage(
       )
     }
 
-    // Create the job and take the full price in one transaction (pre-pay).
+    // Check an exchange rate is available, then create the job and take the full price in
+    // one transaction (pre-pay). If either check fails, nothing is created.
     const total = hours * session.pricePerHour
     let job
     try {
-      job = await createJobWithHold({
+      ({ job } = await openGpuJob({
         userId: user.id, gpuType: session.selectedGpu, hours, pricePerHourNGN: session.pricePerHour
-      })
+      }))
     } catch (err) {
+      if (err instanceof FxUnavailableError) {
+        return '⚠️ GPU rentals are paused for a few minutes while we update our pricing data. Nothing has been taken from your wallet. Please try again shortly.'
+      }
       if (err instanceof InsufficientBalanceError) {
         return (
           `⚠️ ${t(lang, 'insufficient')}.\n` +

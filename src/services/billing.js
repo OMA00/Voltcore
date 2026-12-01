@@ -96,6 +96,19 @@ export async function createJobWithHold({ userId, gpuType, hours, pricePerHourNG
 }
 
 /**
+ * Start a GPU job: check there is a usable USD→NGN rate FIRST, then create the job and
+ * take the hold. With no usable rate this throws FxUnavailableError before anything is
+ * written, so the wallet is untouched. Used by both bots.
+ * @throws FxUnavailableError | InsufficientBalanceError
+ */
+export async function openGpuJob({ userId, gpuType, hours, pricePerHourNGN }, deps = {}) {
+  const { requireFxRate } = await import('./fx.js')
+  const fx = await (deps.requireFxRate || requireFxRate)()
+  const job = await createJobWithHold({ userId, gpuType, hours, pricePerHourNGN })
+  return { job, fx }
+}
+
+/**
  * True if the job was paid for with a hold. Jobs created before holds existed ("legacy")
  * are never provisioned, retried, swept or refunded automatically: they would otherwise
  * get a GPU nobody paid for (old pending rows, or old entries still in the Redis queue).
@@ -124,12 +137,14 @@ export async function claimForProvisioning(jobId, now = new Date()) {
 }
 
 /** Save the pod the moment the provider returns it. False if the job left `provisioning` meanwhile. */
-export async function recordPod(jobId, { providerName, podId, sshDetails, providerCostUSD, billedNGN }, now = new Date()) {
+export async function recordPod(jobId, { providerName, podId, sshDetails, providerCostUSD, billedNGN, fxRate }, now = new Date()) {
+  // Never record a pod without the exchange rate it was provisioned at.
+  if (!(fxRate > 0)) throw new Error(`recordPod for job ${jobId} needs fxRate`)
   const { count } = await prisma.job.updateMany({
     where: { id: jobId, status: 'provisioning' },
     data: {
       status: 'running', providerJobId: String(podId), providerName, sshDetails: sshDetails || null,
-      startedAt: now, providerCostUSD, fxRateAtProvision: null, billedNGN
+      startedAt: now, providerCostUSD, fxRateAtProvision: fxRate, billedNGN
     }
   })
   return count === 1
