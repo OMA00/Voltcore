@@ -10,7 +10,7 @@
  *   4. No runtime errors are logged
  *
  * Needs Postgres and Redis running locally. Defaults:
- *   SMOKE_DATABASE_URL=postgresql://voltcore@localhost:55432/voltcore_smoke
+ *   SMOKE_DATABASE_URL=postgresql://voltcore@127.0.0.1:55432/voltcore_smoke
  *   SMOKE_REDIS_URL=redis://127.0.0.1:56379
  *
  * Safety: refuses to run unless the database is on localhost and its name ends in
@@ -22,9 +22,11 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Redis } from 'ioredis'
+import { requireProductionNode } from './node-version.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DATABASE_URL = process.env.SMOKE_DATABASE_URL || 'postgresql://voltcore@localhost:55432/voltcore_smoke'
+requireProductionNode(ROOT)
+const DATABASE_URL = process.env.SMOKE_DATABASE_URL || 'postgresql://voltcore@127.0.0.1:55432/voltcore_smoke'
 const REDIS_URL = process.env.SMOKE_REDIS_URL || 'redis://127.0.0.1:56379'
 const APP_PORT = Number(process.env.SMOKE_PORT || 3999)
 const BOOT_TIMEOUT_MS = 90_000
@@ -230,7 +232,7 @@ if (exited === null) {
   const ready = await new Promise(resolve => {
     http.get(`http://127.0.0.1:${APP_PORT}/ready`, res => resolve(res.statusCode)).on('error', e => resolve(e.message))
   })
-  record('GET /ready returns 200 (database reachable)', ready === 200, ready === 200 ? '' : `got ${ready}`)
+  record('GET /ready returns 200 (database and Redis reachable)', ready === 200, ready === 200 ? '' : `got ${ready}`)
 
   const checks = [
     ['/start', 'replies with the GPU menu', t => /GPU Menu/i.test(t)],

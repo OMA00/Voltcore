@@ -3,7 +3,7 @@
  * VoltCore money-path tests:  npm test
  *
  * Runs test/*.test.js with node:test against a LOCAL throwaway Postgres database.
- * Default: postgresql://voltcore@localhost:55432/voltcore_test_smoke  (override: TEST_DATABASE_URL)
+ * Default: postgresql://voltcore@127.0.0.1:55432/voltcore_test_smoke  (override: TEST_DATABASE_URL)
  *
  * Safety: refuses unless the database is on localhost and named *_smoke, because the schema
  * is force-reset before the run. The real .env is shadowed (names only are read), so no
@@ -14,9 +14,11 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { requireProductionNode } from './node-version.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgresql://voltcore@localhost:55432/voltcore_test_smoke'
+requireProductionNode(ROOT)
+const DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgresql://voltcore@127.0.0.1:55432/voltcore_test_smoke'
 const db = new URL(DATABASE_URL)
 const dbName = db.pathname.slice(1)
 
