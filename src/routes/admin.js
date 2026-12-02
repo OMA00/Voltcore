@@ -1,18 +1,13 @@
 import express from 'express'
 import { prisma } from '../db/prisma.js'
+import { authenticateAdmin, adminServerError } from '../middleware/adminauth.js'
 
 const router = express.Router()
 
 // ============================================================
 // AUTH MIDDLEWARE
 // ============================================================
-function authenticateAdmin(req, res, next) {
-  const apiKey = req.headers['x-api-key'] || req.query.api_key
-  if (!apiKey || apiKey !== process.env.ADMIN_API_KEY) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
-  next()
-}
+// Shared, hardened admin check (header only, timing-safe, rate-limited): middleware/adminauth.js
 
 // ============================================================
 // GET /api/admin/stats
@@ -40,7 +35,7 @@ router.get('/stats', authenticateAdmin, async (req, res) => {
       last24hJobs
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/stats', err)
   }
 })
 
@@ -69,7 +64,7 @@ router.get('/jobs', authenticateAdmin, async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/jobs', err)
   }
 })
 
@@ -96,7 +91,7 @@ router.get('/users', authenticateAdmin, async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/users', err)
   }
 })
 
@@ -127,7 +122,7 @@ router.post('/users/:userId/credit', authenticateAdmin, async (req, res) => {
     console.log(`💰 Admin credited ₦${amount} to ${userId}: ${reason || 'no reason'}`)
     res.json({ success: true, wallet, reason })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/users/:userId/credit', err)
   }
 })
 
@@ -143,7 +138,7 @@ router.post('/jobs/:jobId/refund', authenticateAdmin, async (req, res) => {
     if (!result.ok) return res.status(result.pending ? 202 : 400).json({ error: result.error, pending: !!result.pending })
     res.json({ success: true, refunded: result.refunded, legacy: !!result.legacy })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/jobs/:jobId/refund', err)
   }
 })
 
@@ -159,7 +154,7 @@ router.post('/jobs/:jobId/cancel', authenticateAdmin, async (req, res) => {
     if (!result.success) return res.status(400).json({ error: result.error })
     res.json({ success: true, refunded: result.refunded })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/jobs/:jobId/cancel', err)
   }
 })
 
@@ -209,7 +204,7 @@ router.get('/revenue', authenticateAdmin, async (req, res) => {
       byGpu
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/revenue', err)
   }
 })
 
@@ -225,7 +220,7 @@ router.get('/fx', authenticateAdmin, async (req, res) => {
     const prices = await getAllPricesNGN()
     res.json({ rawRate: rate, bufferedRate, buffer: '20%', pricesNGN: prices, timestamp: new Date().toISOString() })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/fx', err)
   }
 })
 
@@ -241,7 +236,7 @@ router.get('/health', authenticateAdmin, async (req, res) => {
     ])
     res.json({ runpod, vastai, timestamp: new Date().toISOString() })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/health', err)
   }
 })
 
@@ -254,7 +249,7 @@ router.post('/reconcile', authenticateAdmin, async (req, res) => {
     const report = await runNightlyReconciliation()
     res.json({ success: true, report })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/reconcile', err)
   }
 })
 
@@ -269,7 +264,7 @@ router.get('/queue', authenticateAdmin, async (req, res) => {
     const counts = await gpuQueue.getJobCounts('waiting', 'active', 'completed', 'failed', 'delayed', 'paused')
     res.json(counts)
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/queue', err)
   }
 })
 
@@ -285,7 +280,7 @@ router.get('/users/:userId/active-jobs', authenticateAdmin, async (req, res) => 
     })
     res.json({ jobs, count: jobs.length })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/users/:userId/active-jobs', err)
   }
 })
 
@@ -304,7 +299,7 @@ router.post('/users/:userId/set-limit', authenticateAdmin, async (req, res) => {
     })
     res.json({ success: true, maxConcurrentJobs: user.maxConcurrentJobs })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/users/:userId/set-limit', err)
   }
 })
 
@@ -333,7 +328,7 @@ router.post('/users/:userId/cancel-all', authenticateAdmin, async (req, res) => 
       results
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/users/:userId/cancel-all', err)
   }
 })
 
@@ -355,7 +350,7 @@ router.get('/dlq', authenticateAdmin, async (req, res) => {
 
     res.json({ jobs, pagination: { page, limit, total, pages: Math.ceil(total / limit) } })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/dlq', err)
   }
 })
 
@@ -371,7 +366,7 @@ router.get('/models', authenticateAdmin, async (req, res) => {
     })
     res.json({ models })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/models', err)
   }
 })
 
@@ -395,7 +390,7 @@ router.get('/fine-tune-jobs', authenticateAdmin, async (req, res) => {
 
     res.json({ jobs, pagination: { page, limit, total, pages: Math.ceil(total / limit) } })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/fine-tune-jobs', err)
   }
 })
 
@@ -422,7 +417,7 @@ router.get('/smes', authenticateAdmin, async (req, res) => {
 
     res.json({ smes, pagination: { page, limit, total, pages: Math.ceil(total / limit) } })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/smes', err)
   }
 })
 
@@ -442,7 +437,7 @@ router.get('/smes/:id', authenticateAdmin, async (req, res) => {
     if (!sme) return res.status(404).json({ error: 'SME not found' })
     res.json({ sme })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/smes/:id', err)
   }
 })
 
@@ -486,7 +481,7 @@ router.get('/sme-usage', authenticateAdmin, async (req, res) => {
       bySme: enriched.sort((a, b) => b.costNGN - a.costNGN)
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/sme-usage', err)
   }
 })
 
@@ -524,7 +519,7 @@ router.get('/smes/:id/usage', authenticateAdmin, async (req, res) => {
       recentLogs
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/smes/:id/usage', err)
   }
 })
 
@@ -549,7 +544,7 @@ router.get('/api-usage', authenticateAdmin, async (req, res) => {
       totalCostNGN: usage._sum.costNGN || 0
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/api-usage', err)
   }
 })
 
@@ -562,7 +557,7 @@ router.post('/dlq/:id/review', authenticateAdmin, async (req, res) => {
     })
     res.json({ success: true, dlqJob })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/dlq/:id/review', err)
   }
 })
 
@@ -596,7 +591,7 @@ router.post('/dlq/:id/retry', authenticateAdmin, async (req, res) => {
 
     res.json({ success: true, retried: originalJob.id })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/admin/dlq/:id/retry', err)
   }
 })
 
@@ -625,7 +620,7 @@ router.get('/errors', authenticateAdmin, async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/errors', err)
   }
 })
 
@@ -643,7 +638,7 @@ router.delete('/errors', authenticateAdmin, async (req, res) => {
 
     res.json({ success: true, deleted: result.count })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'DELETE /api/admin/errors', err)
   }
 })
 
@@ -656,7 +651,7 @@ router.get('/metrics', authenticateAdmin, async (req, res) => {
     const metrics = await getMetrics()
     res.type('text/plain').send(metrics)
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/metrics', err)
   }
 })
 
@@ -673,7 +668,7 @@ router.get('/growth', authenticateAdmin, async (req, res) => {
 
     res.json({ kFactor, trends })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/growth', err)
   }
 })
  
@@ -705,7 +700,7 @@ router.get('/ledger', authenticateAdmin, async (req, res) => {
       pagination: { page, limit, total, pages: Math.ceil(total / limit) }
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/ledger', err)
   }
 })
 
@@ -736,7 +731,7 @@ router.get('/ledger/stats', authenticateAdmin, async (req, res) => {
       totalDebitsNGN: Math.abs(totalDebits._sum.amountNGN || 0)
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/ledger/stats', err)
   }
 })
 
@@ -757,7 +752,7 @@ router.get('/ambassadors', authenticateAdmin, async (req, res) => {
     const data = await listAmbassadors(page, limit)
     res.json(data)
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/admin/ambassadors', err)
   }
 })
 

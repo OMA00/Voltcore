@@ -1,5 +1,6 @@
 import express from 'express'
 import { prisma } from '../db/prisma.js'
+import { authenticateAdmin, adminServerError } from '../middleware/adminauth.js'
 import { generateApiKey, listApiKeys, revokeApiKey, getUsageStats } from '../services/apiKeys.js'
 
 const router = express.Router()
@@ -7,13 +8,7 @@ const router = express.Router()
 /**
  * Simple auth – for now, use admin key or session (extend with proper auth later)
  */
-function authenticateAdmin(req, res, next) {
-  const apiKey = req.headers['x-api-key'] || req.query.api_key
-  if (!apiKey || apiKey !== process.env.ADMIN_API_KEY) {
-    return res.status(401).json({ error: 'Unauthorized' })
-  }
-  next()
-}
+// Shared, hardened admin check (header only, timing-safe, rate-limited): middleware/adminauth.js
 
 // ============================================================
 // POST /api/keys
@@ -26,7 +21,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
     const apiKey = await generateApiKey(userId, name || 'default')
     res.json({ success: true, apiKey })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'POST /api/keys', err)
   }
 })
 
@@ -48,7 +43,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
       }))
     })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'GET /api/keys', err)
   }
 })
 
@@ -64,7 +59,7 @@ router.delete('/:id', authenticateAdmin, async (req, res) => {
     await revokeApiKey(id, userId)
     res.json({ success: true })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    adminServerError(res, 'DELETE /api/keys/:id', err)
   }
 })
 
