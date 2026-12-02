@@ -15,6 +15,7 @@ import { acquireBotLock } from './services/botlock.js'
 import inferenceRouter from './routes/inference.js'
 import adminRouter from './routes/admin.js'
 import { startFxRefreshJob } from './services/fx.js'
+import { getReadiness, warmReadiness } from './services/readiness.js'
 // TODO(gap): reconciliation.js and healthCheck.js were imported here but have never existed
 // in any commit. Disabled until they are written (Day 23 audit, gap list).
 // import { startNightlyReconciliation } from './services/reconciliation.js'
@@ -86,17 +87,16 @@ app.use(express.static(path.join(__dirname, 'public')))
 // ============================================================
 app.get('/health', (req, res) => res.sendStatus(200))
 
-// /health = the process is up. /ready = it can also reach the database.
-// On failure the detail goes to the log only; the response never carries raw DB errors.
+// /health = the process is up. /ready = it can also reach Postgres and Redis.
+// Checks are time-limited and cached briefly (services/readiness.js). On failure the detail
+// goes to the log only; the response carries plain reasons, never raw errors.
 app.get('/ready', async (req, res) => {
-  try {
-    await prisma.$queryRaw`SELECT 1`
-    res.json({ status: 'ready', timestamp: new Date().toISOString(), uptime: process.uptime() })
-  } catch (err) {
-    console.error('⚠️ /ready: database check failed:', err.message)
-    res.status(503).json({ status: 'not ready', reason: 'database unreachable', timestamp: new Date().toISOString() })
-  }
+  const r = await getReadiness()
+  const timestamp = new Date().toISOString()
+  if (r.ready) return res.json({ status: 'ready', timestamp, uptime: process.uptime() })
+  res.status(503).json({ status: 'not ready', reasons: r.reasons, timestamp })
 })
+warmReadiness() // open the DB and Redis connections now, not on the first /ready
 
 // ============================================================
 // COOKIE PARSER
