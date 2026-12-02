@@ -1,5 +1,7 @@
 node_modules/
 .env
+# Any other env file (e.g. .env.runpod-live for the live RunPod test): never committed
+.env.*
 *.log
 .DS_Store
 dist/
