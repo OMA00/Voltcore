@@ -5,7 +5,7 @@
  * Boots the real app (src/index.js) against a LOCAL throwaway Postgres + Redis,
  * with fake provider keys and a fake Telegram Bot API, then checks:
  *   1. "VoltCore Telegram bot active", "VoltCore server on port" and "Job poller started" are logged
- *   2. GET /health returns 200
+ *   2. GET /health and GET /ready return 200
  *   3. /start replies with the GPU menu; /balance and /transactions reply
  *   4. No runtime errors are logged
  *
@@ -226,6 +226,11 @@ if (exited === null) {
     http.get(`http://127.0.0.1:${APP_PORT}/health`, res => resolve(res.statusCode)).on('error', e => resolve(e.message))
   })
   record('GET /health returns 200', health === 200, health === 200 ? '' : `got ${health}`)
+
+  const ready = await new Promise(resolve => {
+    http.get(`http://127.0.0.1:${APP_PORT}/ready`, res => resolve(res.statusCode)).on('error', e => resolve(e.message))
+  })
+  record('GET /ready returns 200 (database reachable)', ready === 200, ready === 200 ? '' : `got ${ready}`)
 
   const checks = [
     ['/start', 'replies with the GPU menu', t => /GPU Menu/i.test(t)],

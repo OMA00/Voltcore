@@ -86,6 +86,18 @@ app.use(express.static(path.join(__dirname, 'public')))
 // ============================================================
 app.get('/health', (req, res) => res.sendStatus(200))
 
+// /health = the process is up. /ready = it can also reach the database.
+// On failure the detail goes to the log only; the response never carries raw DB errors.
+app.get('/ready', async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`
+    res.json({ status: 'ready', timestamp: new Date().toISOString(), uptime: process.uptime() })
+  } catch (err) {
+    console.error('⚠️ /ready: database check failed:', err.message)
+    res.status(503).json({ status: 'not ready', reason: 'database unreachable', timestamp: new Date().toISOString() })
+  }
+})
+
 // ============================================================
 // COOKIE PARSER
 //=============================================================
