@@ -84,6 +84,23 @@ export function createAdminAuth({
 export const authenticateAdmin = createAdminAuth()
 
 /**
+ * Admin WRITE actions (credit, refund, cancel, set-limit, cancel-all, reconcile, DLQ
+ * review/retry, clearing errors, issuing/revoking API keys) are OFF unless
+ * ADMIN_WRITE_ROUTES_ENABLED is exactly "true". Read-only GETs are unaffected.
+ * Mount AFTER authenticateAdmin, so a caller without the key gets 401 and learns nothing.
+ * Turn it on in Railway only for the minutes you need it, then remove it.
+ */
+export const WRITES_FLAG = 'ADMIN_WRITE_ROUTES_ENABLED'
+const READ_METHODS = ['GET', 'HEAD', 'OPTIONS']
+
+export function adminWritesGate(req, res, next) {
+  if (READ_METHODS.includes(req.method)) return next()
+  if (process.env[WRITES_FLAG] === 'true') return next()
+  console.warn(`🔒 Admin write refused (switched off): ${req.method} ${req.baseUrl}${req.path}`)
+  res.status(403).json({ error: `Admin write actions are switched off on this server. Set ${WRITES_FLAG}=true to enable them for a deliberate action.` })
+}
+
+/**
  * Plain-reason 500 for admin routes: the detail goes to the log, the caller gets a
  * plain sentence. Raw errors can carry SQL, hostnames or internal ids.
  */

@@ -1,9 +1,11 @@
 import express from 'express'
 import { prisma } from '../db/prisma.js'
-import { authenticateAdmin, adminServerError } from '../middleware/adminauth.js'
+import { authenticateAdmin, adminWritesGate, adminServerError } from '../middleware/adminauth.js'
 import { generateApiKey, listApiKeys, revokeApiKey, getUsageStats } from '../services/apiKeys.js'
 
 const router = express.Router()
+// Every route needs the admin key; issuing/revoking keys also needs ADMIN_WRITE_ROUTES_ENABLED=true.
+router.use(authenticateAdmin, adminWritesGate)
 
 /**
  * Simple auth – for now, use admin key or session (extend with proper auth later)

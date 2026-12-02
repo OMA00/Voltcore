@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import express from 'express'
 import { createAdminAuth, safeEqual, MAX_FAILURES, WINDOW_MS } from '../src/middleware/adminauth.js'
-import { prisma } from './helpers.js'
+import { prisma, makeUser, balanceOf, ledgerOf } from './helpers.js'
 
 const KEY = 'test-admin-key-7f3a91'
 
@@ -110,6 +110,7 @@ test('router: a failing route returns a plain reason, not the raw error', async 
   const errors = []
   const orig = console.error
   console.error = (...a) => errors.push(a.join(' '))
+  process.env.ADMIN_WRITE_ROUTES_ENABLED = 'true'
   let res, body
   try {
     // A user id that does not exist: the ledger write fails inside the route.
@@ -119,10 +120,69 @@ test('router: a failing route returns a plain reason, not the raw error', async 
       body: JSON.stringify({ amount: 100, reason: 'test' })
     })
     body = await res.json()
-  } finally { console.error = orig }
+  } finally { console.error = orig; delete process.env.ADMIN_WRITE_ROUTES_ENABLED }
   assert.equal(res.status, 500)
   assert.equal(body.error, 'Something went wrong on our side. The details are in the server log.')
   assert.ok(errors.some(l => l.includes('POST /api/admin/users/:userId/credit failed')), 'detail is logged')
+})
+
+// ---------------- write actions: off unless ADMIN_WRITE_ROUTES_ENABLED=true ----------------
+
+const post = (p, body = {}, key = KEY) => fetch(`${base}${p}`, {
+  method: 'POST',
+  headers: { ...(key ? { 'x-api-key': key } : {}), 'content-type': 'application/json' },
+  body: JSON.stringify(body)
+})
+
+test('writes off by default: credit, refund and cancel are refused with 403 and no money moves', async () => {
+  delete process.env.ADMIN_WRITE_ROUTES_ENABLED
+  const u = await makeUser(1000)
+  const credit = await post(`/users/${u.id}/credit`, { amount: 500, reason: 'test' })
+  assert.equal(credit.status, 403)
+  assert.match((await credit.json()).error, /switched off/)
+  assert.equal((await post('/jobs/any-job/refund')).status, 403)
+  assert.equal((await post('/jobs/any-job/cancel')).status, 403)
+  assert.equal(await balanceOf(u.id), 1000)
+  assert.equal((await ledgerOf(u.id)).length, 0)
+})
+
+test('writes off: read-only routes still work', async () => {
+  delete process.env.ADMIN_WRITE_ROUTES_ENABLED
+  assert.equal((await fetch(`${base}/stats`, { headers: { 'x-api-key': KEY } })).status, 200)
+})
+
+test('writes off: a caller without the key gets 401, not 403 (learns nothing about the switch)', async () => {
+  delete process.env.ADMIN_WRITE_ROUTES_ENABLED
+  assert.equal((await post('/users/x/credit', { amount: 1 }, null)).status, 401)
+})
+
+test('only the exact value "true" turns writes on', async () => {
+  const u = await makeUser(1000)
+  for (const v of ['1', 'TRUE', 'yes', ' true']) {
+    process.env.ADMIN_WRITE_ROUTES_ENABLED = v
+    assert.equal((await post(`/users/${u.id}/credit`, { amount: 5 })).status, 403, `value "${v}"`)
+  }
+  process.env.ADMIN_WRITE_ROUTES_ENABLED = 'true'
+  try {
+    const ok = await post(`/users/${u.id}/credit`, { amount: 500, reason: 'test', reference: `gate-${u.id}` })
+    assert.equal(ok.status, 200)
+    assert.equal(await balanceOf(u.id), 1500)
+  } finally { delete process.env.ADMIN_WRITE_ROUTES_ENABLED }
+})
+
+test('the switch also covers /api/keys (issuing API keys)', async () => {
+  delete process.env.ADMIN_WRITE_ROUTES_ENABLED
+  const { default: keysRouter } = await import('../src/routes/keys.js')
+  const app = express()
+  app.use(express.json())
+  app.use('/api/keys', keysRouter)
+  const s = await new Promise(r => { const srv = app.listen(0, '127.0.0.1', () => r(srv)) })
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/keys`, {
+      method: 'POST', headers: { 'x-api-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify({ userId: 'x' })
+    })
+    assert.equal(r.status, 403)
+  } finally { s.close() }
 })
 
 test('no admin or keys route sends err.message back to the caller', () => {
