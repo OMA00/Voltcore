@@ -239,18 +239,45 @@
     let autoRefreshEnabled = true
 
     // ============================================================
+    // ADMIN KEY + REQUESTS
+    // The key lives only in the input box: never in localStorage, never in a URL.
+    // ============================================================
+    // Header values must be printable ASCII; anything else makes fetch() throw
+    // "String contains non ISO-8859-1 code point" before the request is even sent.
+    function readAdminKey() {
+      const key = document.getElementById('apiKey').value.trim()
+      if (!key) return { error: 'Enter API key' }
+      if (!/^[\x20-\x7E]+$/.test(key)) return { error: 'Key contains invalid characters - paste it again' }
+      return { key }
+    }
+
+    const STATUS_MESSAGES = {
+      401: 'Wrong or missing key',
+      429: 'Too many attempts, wait a few minutes',
+      500: 'Server error, check logs'
+    }
+
+    // fetch() with the admin key; throws an Error with a plain message on any HTTP failure.
+    async function adminFetch(url, key, options = {}) {
+      const res = await fetch(url, { ...options, headers: { ...(options.headers || {}), 'x-api-key': key } })
+      if (!res.ok) {
+        let serverMsg = ''
+        try { serverMsg = (await res.json()).error || '' } catch {}
+        throw new Error(STATUS_MESSAGES[res.status] || `HTTP ${res.status}${serverMsg ? ': ' + serverMsg : ''}`)
+      }
+      return res.json()
+    }
+
+    // ============================================================
     // MAIN LOADER
     // ============================================================
     async function loadAll() {
-      const apiKey = document.getElementById('apiKey').value
-      if (!apiKey) return alert('Enter API key')
-
-      const headers = { 'x-api-key': apiKey }
+      const { key, error } = readAdminKey()
+      if (error) return alert(error)
 
       try {
         // ---- STATS ----
-        const statsRes = await fetch('/api/admin/stats', { headers })
-        const stats = await statsRes.json()
+        const stats = await adminFetch('/api/admin/stats', key)
 
         document.getElementById('stats').innerHTML = `
           <div class="stat-card">
@@ -276,8 +303,7 @@
         `
 
         // ---- HEALTH ----
-        const healthRes = await fetch('/api/admin/health', { headers })
-        const health = await healthRes.json()
+        const health = await adminFetch('/api/admin/health', key)
 
         document.getElementById('healthStats').innerHTML = `
           <div class="stat-card">
@@ -297,8 +323,7 @@
         `
 
         // ---- QUEUE ----
-        const queueRes = await fetch('/api/admin/queue', { headers })
-        const queue = await queueRes.json()
+        const queue = await adminFetch('/api/admin/queue', key)
 
         document.getElementById('queueStats').innerHTML = `
           <div class="stat-card">
@@ -324,8 +349,7 @@
         `
 
         // ---- JOBS ----
-        const jobsRes = await fetch('/api/admin/jobs?limit=20', { headers })
-        const jobsData = await jobsRes.json()
+        const jobsData = await adminFetch('/api/admin/jobs?limit=20', key)
 
         document.querySelector('#jobsTable tbody').innerHTML = jobsData.jobs.map(j => `
           <tr>
@@ -340,8 +364,7 @@
         `).join('')
 
         // ---- USERS ----
-        const usersRes = await fetch('/api/admin/users?limit=20', { headers })
-        const usersData = await usersRes.json()
+        const usersData = await adminFetch('/api/admin/users?limit=20', key)
 
         document.querySelector('#usersTable tbody').innerHTML = usersData.users.map(u => `
           <tr>
@@ -355,8 +378,7 @@
         `).join('')
 
         // ---- DLQ ----
-        const dlqRes = await fetch('/api/admin/dlq?limit=20', { headers })
-        const dlqData = await dlqRes.json()
+        const dlqData = await adminFetch('/api/admin/dlq?limit=20', key)
 
         if (dlqData.jobs.length === 0) {
           document.querySelector('#dlqTable tbody').innerHTML = `
@@ -382,7 +404,7 @@
         await loadErrors()
       } catch (err) {
         console.error(err)
-        alert('Failed to load. Check API key.')
+        alert(`Failed to load: ${err.message}`)
       }
     }
 
@@ -452,14 +474,11 @@
     // RECENT ERRORS (Day 17)
     // ============================================================
     async function loadErrors() {
-      const apiKey = document.getElementById('apiKey').value
-      if (!apiKey) return
+      const { key, error } = readAdminKey()
+      if (error) return
 
       try {
-        const res = await fetch('/api/admin/errors?limit=20', {
-          headers: { 'x-api-key': apiKey }
-        })
-        const data = await res.json()
+        const data = await adminFetch('/api/admin/errors?limit=20', key)
 
         if (!data.errors || data.errors.length === 0) {
           document.querySelector('#errorsTable tbody').innerHTML =
@@ -484,13 +503,10 @@
     // DLQ RETRY
     // ============================================================
     async function retryDlq(id) {
-      const apiKey = document.getElementById('apiKey').value
+      const { key, error } = readAdminKey()
+      if (error) return alert(error)
       try {
-        const res = await fetch(`/api/admin/dlq/${id}/retry`, {
-          method: 'POST',
-          headers: { 'x-api-key': apiKey }
-        })
-        const data = await res.json()
+        const data = await adminFetch(`/api/admin/dlq/${id}/retry`, key, { method: 'POST' })
         if (data.success) {
           alert(`✅ Retried job: ${data.retried}`)
           loadAll()
@@ -498,7 +514,7 @@
           alert(`❌ ${data.error}`)
         }
       } catch (err) {
-        alert('Retry failed')
+        alert(`Retry failed: ${err.message}`)
       }
     }
 
