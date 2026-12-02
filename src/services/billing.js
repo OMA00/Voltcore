@@ -22,6 +22,7 @@ import { prisma } from '../db/prisma.js'
 import { applyWalletChange, findLedgerEntry, DuplicateReferenceError } from './walletLedger.js'
 import * as pods from '../providers/pods.js'
 import { sendToUser, sendToAdmins } from './messenger.js'
+import { recordActualCost } from './actualcost.js'
 
 export const ACTIVE_STATUSES = ['pending', 'provisioning', 'running']
 export const STUCK_AFTER_MS = 10 * 60 * 1000
@@ -153,7 +154,7 @@ export async function recordPod(jobId, { providerName, podId, sshDetails, provid
 // ------------------------------------------------------------
 // Complete (no money moves: the hold was the charge)
 // ------------------------------------------------------------
-export async function completeJob(jobId, now = new Date()) {
+export async function completeJob(jobId, now = new Date(), { recordCost = recordActualCost } = {}) {
   const { count } = await prisma.job.updateMany({
     where: { id: jobId, status: 'running' },
     data: { status: 'completed', completedAt: now }
@@ -161,6 +162,9 @@ export async function completeJob(jobId, now = new Date()) {
   if (count !== 1) return { completed: false }
   const hold = await findLedgerEntry(holdReference(jobId))
   if (!hold) console.log(`[legacy-job] ${jobId} completed with no hold row: not charged, not refunded`)
+  // Actual provider cost (reporting only; no money moves). A failure here never undoes
+  // the completion: the estimate simply stays, labelled as an estimate.
+  try { await recordCost(jobId) } catch (err) { console.error(`Actual cost for job ${jobId} not recorded: ${err.message}`) }
   return { completed: true, legacy: !hold }
 }
 

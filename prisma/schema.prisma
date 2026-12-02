@@ -78,10 +78,10 @@ model Job {
   startedAt     DateTime?
   completedAt   DateTime?
   createdAt     DateTime @default(now())
-  providerCostUSD    Float?   // actual provider cost
+  providerCostUSD    Float?   // ESTIMATE at provisioning; the ACTUAL provider charge once marginNGN is set (services/actualcost.js)
   fxRateAtProvision  Float?   // FX rate when job was provisioned
   billedNGN          Float?   // what we charged
-  marginNGN          Float?   // billed - actual
+  marginNGN          Float?   // billed - actual cost × fxRateAtProvision; empty while the cost is only an estimate
 }
 
 model DeadLetterJob {

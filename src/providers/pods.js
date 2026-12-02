@@ -62,3 +62,23 @@ export async function findPodsByName(name) {
   }
   return found
 }
+
+/**
+ * What the provider actually charged for a pod, in USD.  THE ONE REAL PROVIDER CALL for
+ * actual cost: everything else (validation, margin, storage) lives in
+ * services/actualcost.js and is tested against fakes.
+ *
+ * NOT WIRED YET, on purpose. RunPod's and Vast.ai's billing response shapes have not been
+ * confirmed against a real account (the live RunPod test comes first). Until they are,
+ * this returns null ("not known") for every provider and makes no network call, so
+ * nothing is built on an assumed response shape.
+ *
+ * Contract when wired: resolve to { costUSD: number, source: string } or null if the
+ * provider does not report it (yet). Throw only for real transport errors.
+ * @param {string} providerName  'runpod' | 'vastai'
+ * @param {string} podId
+ * @param {{ startedAt: Date|null, completedAt: Date|null }} window
+ */
+export async function getActualPodCostUSD(providerName, podId, window) { // eslint-disable-line no-unused-vars
+  return null
+}
