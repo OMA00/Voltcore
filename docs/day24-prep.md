@@ -76,3 +76,16 @@ deploy settings (see `docs/deploy.md`).
    dashboard open.
 5. **Legacy jobs**: list jobs created before pre-pay holds (no `job_<id>` ledger row) for the
    founder. They get no charge and no refund, and are never provisioned automatically.
+
+## 6. DEBT found during Day 24 work
+
+1. **Hardcoded pod image in `src/providers/runpod.js`.** `provisionRunPod` defaults
+   `containerImage` to `runpod/pytorch:2.1.0-py3.10-cuda11.8.0-devel-ubuntu22.04` instead of
+   reading `RUNPOD_DEFAULT_IMAGE`, which breaks the CLAUDE.md rule ("the default image is an env
+   config value, never hardcoded"). **Do not change it before the live RunPod test**, so the
+   test exercises the code as it is. Afterwards: read `RUNPOD_DEFAULT_IMAGE`, refuse to
+   provision (plain message, no hold taken) if it is unset, add the name to the deploy
+   checklist, and test it with the fake RunPod server.
+2. **Actual provider cost is not wired yet.** `pods.getActualPodCostUSD` returns null for every
+   provider on purpose (commit `93643c3`). Wire it only after the live test shows the real
+   billing response, then test it against a recorded (sanitised) response.
