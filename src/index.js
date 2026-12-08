@@ -16,10 +16,10 @@ import inferenceRouter from './routes/inference.js'
 import adminRouter from './routes/admin.js'
 import { startFxRefreshJob } from './services/fx.js'
 import { getReadiness, warmReadiness } from './services/readiness.js'
-// TODO(gap): reconciliation.js and healthCheck.js were imported here but have never existed
-// in any commit. Disabled until they are written (Day 23 audit, gap list).
+// TODO(gap): reconciliation.js was imported here but has never existed in any commit.
+// Disabled until it is written (Day 23 audit, gap list). (healthCheck.js, also never written,
+// is no longer needed: /api/admin/health uses the /ready checks.)
 // import { startNightlyReconciliation } from './services/reconciliation.js'
-// import { startHealthChecks } from './services/healthCheck.js'
 import { startCreditExpiryJob } from './services/creditExpiry.js'
 import { startTopupReminders } from './services/topupReminder.js'
 import keysRouter from './routes/keys.js'
@@ -368,9 +368,8 @@ const PORT = process.env.PORT || 3000
 startCreditExpiryJob()
 startTopupReminders()
 startFxRefreshJob() // hourly USD→NGN rate into the Redis cache (no database writes)
-// TODO(gap): modules never written; see imports at the top of this file.
+// TODO(gap): module never written; see imports at the top of this file.
 // startNightlyReconciliation()
-// startHealthChecks()
 startGrowthTracking()
 
 app.listen(PORT, () => {

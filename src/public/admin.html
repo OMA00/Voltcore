@@ -152,7 +152,7 @@
 
   <!-- HEALTH -->
   <div class="section">
-    <h2>🏥 Provider Health</h2>
+    <h2>🏥 System Health</h2>
     <div class="health-grid" id="healthStats"></div>
   </div>
 
@@ -307,18 +307,18 @@
 
         document.getElementById('healthStats').innerHTML = `
           <div class="stat-card">
-            <div class="stat-label">RunPod</div>
-            <div class="stat-value ${health.runpod?.healthy ? 'health-healthy' : 'health-down'}">
-              ${health.runpod?.healthy ? '✅ Healthy' : '❌ Down'}
+            <div class="stat-label">Database</div>
+            <div class="stat-value ${health.database?.healthy ? 'health-healthy' : 'health-down'}">
+              ${health.database?.healthy ? '✅ Healthy' : '❌ Down'}
             </div>
-            <div class="stat-sub">${health.runpod?.latency ? `Latency: ${health.runpod.latency}ms` : 'No data'}</div>
+            <div class="stat-sub">${health.database?.latency != null ? `Latency: ${health.database.latency}ms` : 'No data'}</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Vast.ai</div>
-            <div class="stat-value ${health.vastai?.healthy ? 'health-healthy' : 'health-down'}">
-              ${health.vastai?.healthy ? '✅ Healthy' : '❌ Down'}
+            <div class="stat-label">Redis</div>
+            <div class="stat-value ${health.redis?.healthy ? 'health-healthy' : 'health-down'}">
+              ${health.redis?.healthy ? '✅ Healthy' : '❌ Down'}
             </div>
-            <div class="stat-sub">${health.vastai?.latency ? `Latency: ${health.vastai.latency}ms` : 'No data'}</div>
+            <div class="stat-sub">${health.redis?.latency != null ? `Latency: ${health.redis.latency}ms` : 'No data'}</div>
           </div>
         `
 

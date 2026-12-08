@@ -229,14 +229,13 @@ router.get('/fx', authenticateAdmin, async (req, res) => {
 // ============================================================
 // GET /api/admin/health
 // ============================================================
+// The same database and Redis checks as /ready (time-limited, cached 2s), reported per check.
+// (This used to import services/healthCheck.js, which never existed: every call was a 500.)
 router.get('/health', authenticateAdmin, async (req, res) => {
   try {
-    const { getProviderHealth } = await import('../services/healthCheck.js')
-    const [runpod, vastai] = await Promise.all([
-      getProviderHealth('runpod'),
-      getProviderHealth('vastai')
-    ])
-    res.json({ runpod, vastai, timestamp: new Date().toISOString() })
+    const { getReadiness } = await import('../services/readiness.js')
+    const r = await getReadiness()
+    res.json({ database: r.checks.database, redis: r.checks.redis, timestamp: new Date().toISOString() })
   } catch (err) {
     adminServerError(res, 'GET /api/admin/health', err)
   }

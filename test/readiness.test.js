@@ -26,7 +26,14 @@ function fakes({ db = 'ok', redis = 'ok', t = 1_000_000 } = {}) {
 
 test('both reachable: ready', async () => {
   const f = fakes()
-  assert.deepEqual(await getReadiness(f.deps), { ready: true, reasons: [], checkedAt: f.clock.t })
+  const r = await getReadiness(f.deps)
+  assert.equal(r.ready, true)
+  assert.deepEqual(r.reasons, [])
+  assert.equal(r.checkedAt, f.clock.t)
+  for (const name of ['database', 'redis']) {
+    assert.equal(r.checks[name].healthy, true)
+    assert.ok(Number.isFinite(r.checks[name].latency), `${name} latency is a number`)
+  }
 })
 
 test('database down: plain reason only; raw error goes to the log, not the response', async () => {
@@ -34,6 +41,8 @@ test('database down: plain reason only; raw error goes to the log, not the respo
   const r = await getReadiness(f.deps)
   assert.equal(r.ready, false)
   assert.deepEqual(r.reasons, ['database unreachable'])
+  assert.deepEqual(r.checks.database, { healthy: false, latency: null })
+  assert.equal(r.checks.redis.healthy, true)
   assert.doesNotMatch(JSON.stringify(r), /10\.1\.2\.3|voltcore_prod|ECONNREFUSED/)
   assert.match(f.log.lines[0], /database check failed/)
 })

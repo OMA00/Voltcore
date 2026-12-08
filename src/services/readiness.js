@@ -50,16 +50,19 @@ const CHECKS = [
 
 async function runChecks(d) {
   const results = await Promise.all(CHECKS.map(async ([name, fn, reason]) => {
+    const started = Date.now()
     try {
       await withTimeout(d[fn], CHECK_TIMEOUT_MS)
-      return null
+      return { name, healthy: true, latency: Date.now() - started }
     } catch (err) {
       d.log(`⚠️ /ready: ${name} check failed: ${err.message}`)
-      return reason
+      return { name, healthy: false, latency: null, reason }
     }
   }))
-  const reasons = results.filter(Boolean)
-  return { ready: reasons.length === 0, reasons, checkedAt: d.now() }
+  const reasons = results.filter(r => !r.healthy).map(r => r.reason)
+  // Per-check result for the admin health panel: { database: { healthy, latency }, redis: {...} }
+  const checks = Object.fromEntries(results.map(r => [r.name, { healthy: r.healthy, latency: r.latency }]))
+  return { ready: reasons.length === 0, reasons, checks, checkedAt: d.now() }
 }
 
 /**
@@ -87,3 +90,11 @@ export async function getReadiness(deps = {}) {
 
 /** Tests only. */
 export function _resetReadiness() { cached = null; inFlight = null }
+
+/** Close the readiness Redis client (tests, or a clean shutdown). Safe to call more than once. */
+export async function closeReadiness() {
+  if (!redis) return
+  const r = redis
+  redis = null
+  try { await r.quit() } catch { r.disconnect() }
+}
