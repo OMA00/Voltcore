@@ -201,8 +201,9 @@ app.on('exit', code => { exited = code })
 const onLine = stream => data => {
   for (const line of String(data).split(/\r?\n/).filter(Boolean)) {
     logs.push(line)
-    // The app's own config warnings ("⚠️ ...") are reported but do not fail the run.
-    if (line.startsWith('⚠️')) warnings.push(line)
+    // The app's own config warnings ("⚠️ ...") and security notices ("🔒 ...", e.g. the
+    // deliberate no-key /metrics check above) are reported but do not fail the run.
+    if (line.startsWith('⚠️') || line.startsWith('🔒')) warnings.push(line)
     else if (stream === 'stderr' || ERROR_PATTERN.test(line)) errors.push(`[${stream}] ${line}`)
   }
 }
@@ -233,6 +234,14 @@ if (exited === null) {
     http.get(`http://127.0.0.1:${APP_PORT}/ready`, res => resolve(res.statusCode)).on('error', e => resolve(e.message))
   })
   record('GET /ready returns 200 (database and Redis reachable)', ready === 200, ready === 200 ? '' : `got ${ready}`)
+
+  const metricsStatus = headers => new Promise(resolve => {
+    http.get(`http://127.0.0.1:${APP_PORT}/metrics`, { headers }, res => { res.resume(); resolve(res.statusCode) }).on('error', e => resolve(e.message))
+  })
+  const mNoKey = await metricsStatus({})
+  record('GET /metrics without the admin key returns 401', mNoKey === 401, mNoKey === 401 ? '' : `got ${mNoKey}`)
+  const mKey = await metricsStatus({ 'x-api-key': appEnv.ADMIN_API_KEY })
+  record('GET /metrics with the admin key returns 200', mKey === 200, mKey === 200 ? '' : `got ${mKey}`)
 
   const checks = [
     ['/start', 'replies with the GPU menu', t => /GPU Menu/i.test(t)],

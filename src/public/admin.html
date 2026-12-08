@@ -259,14 +259,23 @@
 
     // fetch() with the admin key; throws an Error with a plain message on any HTTP failure.
     async function adminFetch(url, key, options = {}) {
-      const res = await fetch(url, { ...options, headers: { ...(options.headers || {}), 'x-api-key': key } })
+      const { text: asText, ...fetchOptions } = options // asText: read the body as text (/metrics)
+      const res = await fetch(url, { ...fetchOptions, headers: { ...(fetchOptions.headers || {}), 'x-api-key': key } })
       if (!res.ok) {
         let serverMsg = ''
         try { serverMsg = (await res.json()).error || '' } catch {}
-        throw new Error(STATUS_MESSAGES[res.status] || `HTTP ${res.status}${serverMsg ? ': ' + serverMsg : ''}`)
+        const err = new Error(STATUS_MESSAGES[res.status] || `HTTP ${res.status}${serverMsg ? ': ' + serverMsg : ''}`)
+        err.status = res.status
+        // A rejected key stops the 10s background polling: every failed attempt counts toward
+        // the server's lockout (10 in 15 min), so polling with a wrong key would lock you out.
+        if (res.status === 401 || res.status === 429) keyRejected = true
+        throw err
       }
-      return res.json()
+      return asText ? res.text() : res.json()
     }
+
+    // true after a 401/429; background polls stay off until "Load" succeeds again.
+    let keyRejected = false
 
     // ============================================================
     // MAIN LOADER
@@ -274,6 +283,7 @@
     async function loadAll() {
       const { key, error } = readAdminKey()
       if (error) return alert(error)
+      keyRejected = false // pressing Load is a deliberate retry
 
       try {
         // ---- STATS ----
@@ -400,8 +410,9 @@
           `).join('')
         }
 
-        // ---- ERRORS (Day 17) ----
+        // ---- ERRORS (Day 17) + LIVE METRICS ----
         await loadErrors()
+        await loadLiveMetrics()
       } catch (err) {
         console.error(err)
         alert(`Failed to load: ${err.message}`)
@@ -412,9 +423,10 @@
     // LIVE METRICS (Day 17) – poll /metrics every 10s
     // ============================================================
     async function loadLiveMetrics() {
+      const { key, error } = readAdminKey()
+      if (error || keyRejected) return // /metrics needs the admin key; no key, no request
       try {
-        const res = await fetch('/metrics')
-        const text = await res.text()
+        const text = await adminFetch('/metrics', key, { text: true })
 
         const parse = (name) => {
           const re = new RegExp(`^${name}(?:\\{[^}]*\\})?\\s+([\\d.e+-]+)`, 'gm')
@@ -475,7 +487,7 @@
     // ============================================================
     async function loadErrors() {
       const { key, error } = readAdminKey()
-      if (error) return
+      if (error || keyRejected) return
 
       try {
         const data = await adminFetch('/api/admin/errors?limit=20', key)
@@ -554,8 +566,7 @@
       }
     }
 
-    // Start live metrics immediately (doesn't need API key)
-    loadLiveMetrics()
+    // Live metrics need the admin key now; polling starts and simply skips until a key is entered.
     startAutoRefresh()
   </script>
 </body>

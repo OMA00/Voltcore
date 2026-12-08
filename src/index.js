@@ -30,9 +30,8 @@ import apiV1Router from './routes/apiV1.js'
 import docsRouter from './routes/doc.js'
 import { metricsMiddleware } from './middleware/metrics.js'
 import { logger } from './services/logger.js'
+import metricsRouter from './routes/metricsroute.js'
 import {
-  getMetrics,
-  getMetricsContentType,
   jobsTotal,
   jobDuration,
   activeJobs,
@@ -139,14 +138,8 @@ app.get('/admin', (req, res) => {
 // ============================================================
 // METRICS ENDPOINT
 // ============================================================
-app.get('/metrics', async (req, res) => {
-  try {
-    res.set('Content-Type', getMetricsContentType())
-    res.send(await getMetrics())
-  } catch (err) {
-    res.status(500).send(err.message)
-  }
-})
+// Admin key required (routes/metricsroute.js). /health and /ready stay public.
+app.use(metricsRouter)
 //===============================================================
 // LANDING PAGE ROUTE
 //===============================================================
