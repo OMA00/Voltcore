@@ -2,7 +2,7 @@ import express from 'express'
 import { registerUser, loginUser, requireAuth } from '../services/auth.js'
 import { prisma } from '../db/prisma.js'
 import { notifyWelcome } from '../services/notifications.js'
-import { validateBody, REGISTER_SCHEMA } from '../middleware/validate.js'
+import { validateBody, REGISTER_SCHEMA, LOGIN_SCHEMA } from '../middleware/validate.js'
 
 
 const router = express.Router()
@@ -65,13 +65,11 @@ router.post('/register', validateBody(REGISTER_SCHEMA), async (req, res) => {
 // ============================================================
 // POST /api/auth/login
 // ============================================================
-router.post('/login', async (req, res) => {
+// Email and password must be text (middleware/validate.js LOGIN_SCHEMA): an object as the
+// email used to reach Prisma as a filter (operator injection).
+router.post('/login', validateBody(LOGIN_SCHEMA), async (req, res) => {
   try {
     const { email, password } = req.body
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password required' })
-    }
-
     const { user, token } = await loginUser(email, password)
 
     res.cookie('token', token, {

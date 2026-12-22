@@ -54,6 +54,9 @@ export async function registerUser(email, password, firstName = null, lastName =
  * Login with email/password
  */
 export async function loginUser(email, password) {
+  // Second line of defence after the route's LOGIN_SCHEMA: anything but text is refused
+  // before Prisma sees it, so no caller can pass a filter object as the email.
+  if (typeof email !== 'string' || typeof password !== 'string') throw new Error('Invalid credentials')
   const user = await prisma.user.findFirst({ where: { email } })
   if (!user || !user.passwordHash) throw new Error('Invalid credentials')
 

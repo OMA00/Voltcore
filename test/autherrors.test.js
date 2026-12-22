@@ -41,9 +41,10 @@ test('known messages still reach the caller: duplicate email, wrong password', a
   assert.equal(right.status, 200)
 })
 
-test('an unexpected error (Prisma rejects email=12345 on login) gets a plain 500, not the raw error', async () => {
+test('an unexpected error (Postgres rejects a NUL byte in the email on login) gets a plain 500, not the raw error', async () => {
   const base = await serve()
-  const { result: r, lines } = await capturingErrors(() => post(base, '/api/auth/login', { email: 987654321, password: 'abcd1234' }))
+  // A number as the email no longer reaches Prisma (LOGIN_SCHEMA), so use text Postgres refuses.
+  const { result: r, lines } = await capturingErrors(() => post(base, '/api/auth/login', { email: 'nul\u0000987654321@example.com', password: 'abcd1234' }))
   assert.equal(r.status, 500)
   assert.deepEqual(r.body, { error: 'Something went wrong on our side. Please try again in a minute.' })
   // The log says what failed, but not the value that was sent.
@@ -51,6 +52,29 @@ test('an unexpected error (Prisma rejects email=12345 on login) gets a plain 500
   assert.ok(line, 'failure is logged')
   assert.doesNotMatch(line, /987654321/)
   assert.doesNotMatch(line, /\n/)
+})
+
+test('login: an object as the email (operator injection) never reaches the database', async () => {
+  const base = await serve()
+  const email = `inj_${uniq()}@example.com`
+  assert.equal((await post(base, '/api/auth/register', { email, password: 'abcd1234' })).status, 200)
+  // Before the fix, { contains: <part of the email> } matched this user and the right password logged in.
+  for (const probe of [{ contains: email.slice(0, 12) }, { startsWith: 'inj_' }, { not: '' }, ['x'], 12345, true]) {
+    const r = await post(base, '/api/auth/login', { email: probe, password: 'abcd1234' })
+    assert.deepEqual([r.status, r.body.error], [400, 'Email and password must be text.'], JSON.stringify(probe))
+  }
+  const pw = await post(base, '/api/auth/login', { email, password: { not: '' } })
+  assert.deepEqual([pw.status, pw.body.error], [400, 'Email and password must be text.'])
+  const missing = await post(base, '/api/auth/login', { email })
+  assert.deepEqual([missing.status, missing.body.error], [400, 'Email and password required'])
+  // A real login still works.
+  assert.equal((await post(base, '/api/auth/login', { email, password: 'abcd1234' })).status, 200)
+})
+
+test('loginUser itself refuses anything but text (second line of defence)', async () => {
+  const { loginUser } = await import('../src/services/auth.js')
+  await assert.rejects(() => loginUser({ contains: '@' }, 'abcd1234'), /Invalid credentials/)
+  await assert.rejects(() => loginUser('a@b.co', { not: '' }), /Invalid credentials/)
 })
 
 test('register: nothing in any error response comes from Prisma', async () => {

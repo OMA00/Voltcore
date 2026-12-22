@@ -87,3 +87,20 @@ export const REGISTER_SCHEMA = {
   firstName: { field: 'firstName', type: 'string', label: 'First name', maxLength: 100 },
   lastName: { field: 'lastName', type: 'string', label: 'Last name', maxLength: 100 }
 }
+
+/**
+ * POST /api/auth/login. Email and password must be TEXT. An object such as
+ * { "contains": "@" } used to reach Prisma as a filter, so one password could be tried
+ * against every account without knowing any email address. No format or length rules
+ * beyond that: accounts created before register validation existed must still log in.
+ */
+export const LOGIN_SCHEMA = {
+  email: {
+    field: 'email', type: 'string', required: true, label: 'Email', maxLength: 254,
+    messages: { required: 'Email and password required', invalid: 'Email and password must be text.', tooLong: 'Invalid credentials' }
+  },
+  password: {
+    field: 'password', type: 'string', required: true, label: 'Password',
+    messages: { required: 'Email and password required', invalid: 'Email and password must be text.' }
+  }
+}
