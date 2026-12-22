@@ -31,6 +31,7 @@ import docsRouter from './routes/doc.js'
 import { metricsMiddleware } from './middleware/metrics.js'
 import { logger } from './services/logger.js'
 import metricsRouter from './routes/metricsroute.js'
+import { rateLimitMiddleware } from './middleware/ratelimit.js'
 import {
   jobsTotal,
   jobDuration,
@@ -76,10 +77,18 @@ REQUIRED_ENV.forEach(key => {
 // EXPRESS APP
 // ============================================================
 const app = express()
+// Railway puts exactly one proxy (its edge) in front of the app. Trusting one hop makes
+// req.ip the real client address (the X-Forwarded-For entry that proxy added). Without it,
+// req.ip is the proxy's address for EVERY visitor: the per-IP rate limit and the admin-key
+// lockout would be one shared counter, and a stranger could lock the founder out of /admin.
+app.set('trust proxy', 1)
 // Keep the raw request bytes: the Paystack signature is an HMAC of exactly those bytes.
 app.use(express.json({ verify: captureRawBody }))
 app.use(metricsMiddleware)
 app.use(express.static(path.join(__dirname, 'public')))
+// Per-IP limit for everything below (static files above are not counted).
+// /health, /ready and the Paystack webhook are exempt (middleware/ratelimit.js).
+app.use(rateLimitMiddleware)
 
 // ============================================================
 // HEALTH CHECK

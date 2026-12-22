@@ -204,8 +204,9 @@ async function main() {
   const rateLimitedShare = results.requests ? results.rateLimited / results.requests : 0
   if (rateLimitedShare > 0.5) {
     console.log(`\n❌ LOAD TEST FAILED: rate limited, not a real result (${share(results.rateLimited)} of requests got HTTP 429).`)
-    console.log('   The numbers above measure the rate limiter, not the app. Check ADMIN_API_KEY, wait for the')
-    console.log('   limit window to pass, or lower the concurrency.')
+    console.log('   The numbers above measure the rate limiter, not the app. The app allows 60 requests a')
+    console.log('   minute per address: start the LOCAL app with RATE_LIMIT_PER_MINUTE raised (e.g. 100000)')
+    console.log('   for load testing. Also check ADMIN_API_KEY (wrong keys lock out after 10 tries).')
     process.exit(1)
   }
   const passed = results.requests > 0 && failureRate < 0.01 && pct(0.95) < 2000
