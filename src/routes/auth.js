@@ -2,6 +2,7 @@ import express from 'express'
 import { registerUser, loginUser, requireAuth } from '../services/auth.js'
 import { prisma } from '../db/prisma.js'
 import { notifyWelcome } from '../services/notifications.js'
+import { validateBody, REGISTER_SCHEMA } from '../middleware/validate.js'
 
 
 const router = express.Router()
@@ -9,7 +10,8 @@ const router = express.Router()
 // ============================================================
 // POST /api/auth/register
 // ============================================================
-router.post('/register', async (req, res) => {
+// Email, password and names are checked before the handler runs (middleware/validate.js).
+router.post('/register', validateBody(REGISTER_SCHEMA), async (req, res) => {
   try {
     const { email, password, firstName, lastName } = req.body
     if (!email || !password) {
