@@ -9,7 +9,8 @@
     "dev": "nodemon src/index.js",
     "smoke": "node scripts/smoke.js",
     "test": "node scripts/test.js",
-    "load": "node scripts/load-test.js"
+    "load": "node scripts/load-test.js",
+    "audit:env": "node scripts/audit-env.js"
   },
   "dependencies": {
     "@hapi/boom": "^10.0.1",
