@@ -45,7 +45,8 @@ export async function registerUser(email, password, firstName = null, lastName =
     expiresIn: JWT_EXPIRES
   })
 
-  console.log(`👤 User registered: ${email}`)
+  // The internal id only: an email address is personal data and Railway keeps logs.
+  console.log(`👤 User registered: ${user.id}`)
   return { user, token }
 }
 

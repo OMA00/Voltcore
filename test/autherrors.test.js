@@ -61,3 +61,16 @@ test('register: nothing in any error response comes from Prisma', async () => {
     assert.doesNotMatch(JSON.stringify(r.body), /prisma|invocation|Argument|at \w/i)
   }
 })
+
+test('registration logs the user id, never the email address', async () => {
+  const base = await serve()
+  const email = `logcheck_${uniq()}@example.com`
+  const lines = []
+  const orig = console.log
+  console.log = (...a) => { lines.push(a.join(' ')); orig(...a) }
+  let r
+  try { r = await post(base, '/api/auth/register', { email, password: 'abcd1234' }) } finally { console.log = orig }
+  assert.equal(r.status, 200)
+  assert.ok(lines.some(l => l.includes(`User registered: ${r.body.user.id}`)), 'id is logged')
+  assert.ok(!lines.some(l => l.includes(email) || l.includes(email.split('@')[0])), 'email is not logged')
+})
