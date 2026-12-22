@@ -8,6 +8,7 @@ import { terminateVastai } from '../providers/vastai.js'
 import { generateReferralCode, applyReferralCode, getReferralStats, REFERRER_BONUS } from '../services/referral.js'
 import { detectLanguage, t } from '../services/ux.js'
 import { transcribeAudio, transcribeWithOpenAI } from '../services/transcription.js'
+import { laterTierBotGate } from '../config/scope.js'
 
 
 const ADMIN_IDS = (process.env.ADMIN_TELEGRAM_IDS || '').split(',').map(id => id.trim()).filter(Boolean)
@@ -41,6 +42,11 @@ export async function initTelegramBot(token, redisUrl, gpuQueue) {
       await ctx.reply('Something went wrong. Please try again.')
     }
   })
+
+  // Tier 1 scope gate (config/scope.js): later-tier commands (/infer, /newkey, /redeem, SME,
+  // fine-tuning...) reply "not available yet" unless LATER_TIER_FEATURES_ENABLED is exactly
+  // "true". Registered before every command, so a gated command never reaches its handler.
+  bot.use(laterTierBotGate)
 
   // ============================================================
   // /start

@@ -253,10 +253,30 @@ if (exited === null) {
   const badJsonOk = badJson.status === 400 && badJson.body === JSON.stringify({ error: 'The request body is not valid JSON.' })
   record('POST with a body that is not valid JSON returns 400 in plain words', badJsonOk, badJsonOk ? '' : `got ${badJson.status} ${badJson.body.slice(0, 80)}`)
 
+  // Scope gate (src/config/scope.js): with LATER_TIER_FEATURES_ENABLED unset, every
+  // later-tier API prefix answers 404 in plain words before its router runs.
+  const { LATER_TIER_API_PATHS, NOT_AVAILABLE_HTTP } = await import('../src/config/scope.js')
+  const notGated = []
+  for (const prefix of LATER_TIER_API_PATHS) {
+    const r = await new Promise(resolve => {
+      const req = http.request(`http://127.0.0.1:${APP_PORT}${prefix}/smoke`, { method: 'POST', headers: { 'content-type': 'application/json' } }, res => {
+        let body = ''; res.on('data', c => { body += c }); res.on('end', () => resolve({ status: res.statusCode, body }))
+      })
+      req.on('error', e => resolve({ status: e.message, body: '' }))
+      req.end('{}')
+    })
+    if (!(r.status === 404 && r.body === JSON.stringify({ error: NOT_AVAILABLE_HTTP }))) notGated.push(`${prefix} → ${r.status}`)
+  }
+  record(`later-tier API paths return 404 in plain words (${LATER_TIER_API_PATHS.length} prefixes)`, notGated.length === 0, notGated.join(', '))
+
   const checks = [
     ['/start', 'replies with the GPU menu', t => /GPU Menu/i.test(t)],
     ['/balance', 'replies with the wallet balance', t => /balance/i.test(t) && /₦/.test(t)],
-    ['/transactions', 'replies with wallet history', t => /balance/i.test(t) && !/^Error/i.test(t)]
+    ['/transactions', 'replies with wallet history', t => /balance/i.test(t) && !/^Error/i.test(t)],
+    // Scope gate: a later-tier command is refused; a Tier 1 command still reaches its handler.
+    // "/topup 10" stops at the minimum-amount message, so no Paystack call is made.
+    ['/infer', 'replies "not available yet" (scope gate)', t => /not available yet/i.test(t)],
+    ['/topup 10', 'replies with the top-up minimum (not gated; no Paystack call)', t => /Minimum: ₦1,000/.test(t)]
   ]
   for (const [cmd, label, predicate] of checks) {
     const since = sent.length

@@ -43,6 +43,7 @@ export const CLASSIFICATION = {
   ADMIN_WRITE_ROUTES_ENABLED: { level: 'optional', why: 'admin writes off unless exactly true', check: 'flag' },
   WHATSAPP_ENABLED: { level: 'optional', why: 'WhatsApp bridge off unless exactly true', check: 'flag' },
   SEED_ON_BOOT: { level: 'optional', why: 'seeding off unless exactly true', check: 'flag' },
+  LATER_TIER_FEATURES_ENABLED: { level: 'optional', why: 'later-tier features (web login, growth, courses, inference, SME, API v1) off unless exactly true', check: 'flag' },
   RATE_LIMIT_PER_MINUTE: { level: 'optional', why: 'default 60 per minute per address' },
   LOG_LEVEL: { level: 'optional', why: 'default info' },
   TELEGRAM_API_ROOT: { level: 'optional', why: 'default is the real Telegram API' },

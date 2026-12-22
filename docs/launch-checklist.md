@@ -179,6 +179,17 @@ Last updated: 2026-12-22, branch `audit/stabilise`.
   - Not ticked: DEBT item 1, open since `22515ed`. Must be done before any real customer
     signs up.
 
+- [ ] **2.13 Later-tier features are off (`LATER_TIER_FEATURES_ENABLED` not set)**
+  - Owner: YOU
+  - Verify: Railway → Variables has no `LATER_TIER_FEATURES_ENABLED`, or a value other than
+    exactly `true`. On production, `POST /api/auth/login` and `POST /api/growth/ambassador/event`
+    return `404` "This feature is not available yet.", and `/infer` in Telegram replies "not
+    available yet".
+  - Code: `src/config/scope.js` (web login and wallet, growth, courses, inference, SME and API v1
+    routes; `/infer`, `/newkey`, `/redeem`, SME and fine-tuning commands; inference queue jobs).
+    Tests in `scopegate.test.js`; smoke checks the routes, `/infer` and `/topup`.
+  - Not ticked: a setting; needs a check on production after the deploy.
+
 ## 3. Money path
 
 - [ ] **3.1 Telegram `/topup` makes a Paystack link**

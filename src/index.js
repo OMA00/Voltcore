@@ -33,6 +33,7 @@ import { logger } from './services/logger.js'
 import metricsRouter from './routes/metricsroute.js'
 import { rateLimitMiddleware } from './middleware/ratelimit.js'
 import { securityHeaders } from './middleware/securityheader.js'
+import { LATER_TIER_API_PATHS, laterTierGate, laterTiersEnabled, isLaterTierQueueJob, NOT_AVAILABLE_BOT } from './config/scope.js'
 import {
   jobsTotal,
   jobDuration,
@@ -119,6 +120,10 @@ app.use(cookieParser())
 // ============================================================
 // API ROUTES
 // ============================================================
+// Tier 1 scope gate (config/scope.js): the later-tier routers below (web login and wallet,
+// growth, courses, inference, SME, API v1) answer 404 unless LATER_TIER_FEATURES_ENABLED is
+// exactly "true". Admin, /api/keys (admin key), the Paystack webhook and health are not gated.
+app.use(LATER_TIER_API_PATHS, laterTierGate)
 app.use('/api/inference', inferenceRouter)
 app.use('/api/admin', adminRouter)
 app.use('/api/keys', keysRouter)
@@ -247,6 +252,22 @@ const gpuQueue = new Queue('gpu-provisioning', {
 // ============================================================
 const worker = new Worker('gpu-provisioning', async (job) => {
   console.log(`🚀 Queue job ${job.id}: ${job.name}`)
+
+  // Scope gate (config/scope.js): later-tier queue work (inference: a RunPod pod per prompt,
+  // never stopped) does not run while the flag is off, so no pod is created. Such jobs never
+  // took a hold, so there is nothing to refund. GPU provisioning and metering are not affected.
+  if (isLaterTierQueueJob(job) && !laterTiersEnabled()) {
+    const { jobId, userId } = job.data || {}
+    if (jobId) {
+      await prisma.job.updateMany({
+        where: { id: jobId, status: 'pending' },
+        data: { status: 'failed', lastError: 'Not available yet (Tier 1 scope gate)', failedAt: new Date() }
+      })
+    }
+    console.log(`⏭️ Queue job ${job.id} (${job.name}): later-tier work refused by the scope gate; no pod created`)
+    if (userId) { try { await sendToUser(userId, NOT_AVAILABLE_BOT) } catch {} }
+    return { skipped: 'later-tier' }
+  }
 
   if (job.name === 'meter-usage') {
     return handleMeterJob(job.data, gpuQueue, job.data.attempt || 0)
