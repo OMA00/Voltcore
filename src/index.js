@@ -32,6 +32,7 @@ import { metricsMiddleware } from './middleware/metrics.js'
 import { logger } from './services/logger.js'
 import metricsRouter from './routes/metricsroute.js'
 import { rateLimitMiddleware } from './middleware/ratelimit.js'
+import { securityHeaders } from './middleware/securityheader.js'
 import {
   jobsTotal,
   jobDuration,
@@ -82,6 +83,10 @@ const app = express()
 // req.ip is the proxy's address for EVERY visitor: the per-IP rate limit and the admin-key
 // lockout would be one shared counter, and a stranger could lock the founder out of /admin.
 app.set('trust proxy', 1)
+// Do not announce the framework ("X-Powered-By: Express") to every visitor.
+app.disable('x-powered-by')
+// Security headers on every response, static pages included (middleware/securityheader.js).
+app.use(securityHeaders)
 // Keep the raw request bytes: the Paystack signature is an HMAC of exactly those bytes.
 app.use(express.json({ verify: captureRawBody }))
 app.use(metricsMiddleware)
