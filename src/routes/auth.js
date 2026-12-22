@@ -7,6 +7,24 @@ import { validateBody, REGISTER_SCHEMA } from '../middleware/validate.js'
 
 const router = express.Router()
 
+// Messages services/auth.js throws on purpose: safe to show as they are. Any other error
+// (database, library) gets a plain sentence instead, because a raw error can carry field
+// names, query details and the email that was sent. The log keeps only the error's code
+// and first line, for the same reason (Prisma puts the sent values on later lines).
+const KNOWN_MESSAGES = new Set([
+  'Email and password required',
+  'Password must be at least 8 characters',
+  'Email already registered',
+  'Invalid credentials'
+])
+
+function authError(res, route, status, err) {
+  if (KNOWN_MESSAGES.has(err?.message)) return res.status(status).json({ error: err.message })
+  const firstLine = String(err?.message || err).trim().split('\n')[0].slice(0, 200)
+  console.error(`⚠️ ${route} failed: ${err?.code || err?.name || 'Error'}: ${firstLine}`)
+  res.status(500).json({ error: 'Something went wrong on our side. Please try again in a minute.' })
+}
+
 // ============================================================
 // POST /api/auth/register
 // ============================================================
@@ -40,7 +58,7 @@ router.post('/register', validateBody(REGISTER_SCHEMA), async (req, res) => {
       }
     })
   } catch (err) {
-    res.status(400).json({ error: err.message })
+    authError(res, 'POST /api/auth/register', 400, err)
   }
 })
 
@@ -73,7 +91,7 @@ router.post('/login', async (req, res) => {
       }
     })
   } catch (err) {
-    res.status(401).json({ error: err.message })
+    authError(res, 'POST /api/auth/login', 401, err)
   }
 })
 
