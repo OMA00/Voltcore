@@ -202,6 +202,12 @@ if (SEED_ON_BOOT) {
 // GLOBAL ERROR HANDLER
 // ============================================================
 app.use((err, req, res, next) => {
+  // A body that is not valid JSON is the caller's mistake, not a server error: express.json()
+  // marks it entity.parse.failed with status 400. Answer 400 in plain words; never echo
+  // the parser's message (it quotes the body).
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'The request body is not valid JSON.' })
+  }
   const requestLog = logger.child({ path: req.path, method: req.method })
   requestLog.error('Unhandled API error', { error: err.message, stack: err.stack })
 

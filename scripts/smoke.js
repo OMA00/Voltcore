@@ -243,6 +243,16 @@ if (exited === null) {
   const mKey = await metricsStatus({ 'x-api-key': appEnv.ADMIN_API_KEY })
   record('GET /metrics with the admin key returns 200', mKey === 200, mKey === 200 ? '' : `got ${mKey}`)
 
+  const badJson = await new Promise(resolve => {
+    const req = http.request(`http://127.0.0.1:${APP_PORT}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' } }, res => {
+      let body = ''; res.on('data', c => { body += c }); res.on('end', () => resolve({ status: res.statusCode, body }))
+    })
+    req.on('error', e => resolve({ status: e.message, body: '' }))
+    req.end('{"email":')
+  })
+  const badJsonOk = badJson.status === 400 && badJson.body === JSON.stringify({ error: 'The request body is not valid JSON.' })
+  record('POST with a body that is not valid JSON returns 400 in plain words', badJsonOk, badJsonOk ? '' : `got ${badJson.status} ${badJson.body.slice(0, 80)}`)
+
   const checks = [
     ['/start', 'replies with the GPU menu', t => /GPU Menu/i.test(t)],
     ['/balance', 'replies with the wallet balance', t => /balance/i.test(t) && /₦/.test(t)],
