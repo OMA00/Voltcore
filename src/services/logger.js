@@ -38,7 +38,10 @@ export function createLogger(context = {}) {
     info: (msg, meta) => log('info', msg, meta),
     warn: (msg, meta) => log('warn', msg, meta),
     error: (msg, meta) => log('error', msg, meta),
-    child: (extra) => createLogger({ ...context, ...extra, correlationId })
+    // Each child (one per request in the global error handler) gets its OWN id, so the id a
+    // user is shown points at one request in the logs. It used to copy the parent's id, so
+    // every request shared the default logger's single id. Pass correlationId to keep one.
+    child: (extra = {}) => createLogger({ ...context, ...extra, correlationId: extra.correlationId || uuidv4() })
   }
 }
 
