@@ -60,10 +60,24 @@ export const LATER_TIER_COMMANDS = new Set([
   'redeem', 'referral'           // referral codes: /redeem credits the wallet
 ])
 
-/** "/infer@bot_name some text" -> "infer"; anything that is not a command -> null. */
-export function commandName(text) {
+/**
+ * The command a message starts with, lower-cased: "/infer@bot_name hi" -> "infer",
+ * "/redeem,x CODE" -> "redeem"; anything that is not a command -> null.
+ *
+ * Read the way Telegraf picks a handler: from the bot_command entity at offset 0, which
+ * covers only "/name" when punctuation follows. The old version wanted a space, "@" or the
+ * end after the name, so "/redeem,x CODE" passed the gate and still ran the /redeem handler
+ * (₦2,000 referral bonus, reproduced locally). Without an entity, the name is the run of
+ * command characters after "/", with nothing required after it.
+ */
+export function commandName(text, entities) {
   if (typeof text !== 'string') return null
-  const m = text.match(/^\/([A-Za-z0-9_]+)(?:@\w+)?(?:\s|$)/)
+  const e = Array.isArray(entities) ? entities[0] : null
+  if (e?.type === 'bot_command' && e.offset === 0) {
+    const name = text.slice(1, e.length).split('@')[0]
+    return name ? name.toLowerCase() : null
+  }
+  const m = text.match(/^\/([A-Za-z0-9_]+)/)
   return m ? m[1].toLowerCase() : null
 }
 
@@ -72,15 +86,27 @@ export function commandName(text) {
  * command, so a gated command never reaches its handler. Also clears the "next message is
  * an inference prompt / a dataset" session flags a user may still have from before the
  * gate, so a plain text, voice note or file cannot trigger those flows either.
+ * Case-insensitive, so "/INFER" is refused too (Telegraf's own matcher is case-sensitive).
  */
 export async function laterTierBotGate(ctx, next) {
   if (laterTiersEnabled()) return next()
   if (ctx.session?.awaitingInferencePrompt) ctx.session.awaitingInferencePrompt = false
   if (ctx.session?.awaitingUploadSmeId) ctx.session.awaitingUploadSmeId = null
-  const name = commandName(ctx.message?.text)
+  const name = commandName(ctx.message?.text, ctx.message?.entities)
   if (name && LATER_TIER_COMMANDS.has(name)) return ctx.reply(NOT_AVAILABLE_BOT)
   if (ctx.message?.document) return ctx.reply(NOT_AVAILABLE_BOT) // dataset upload is SME-only
   return next()
+}
+
+/**
+ * Second layer: bot/telegram.js registers this with bot.command([...LATER_TIER_COMMANDS])
+ * before every other handler. Telegraf's own matcher, the one that selects the real
+ * handlers, then selects this refusal first, so the gate and the handlers cannot disagree
+ * about which command a message is. With the flag on it steps aside.
+ */
+export async function refuseLaterTierCommand(ctx, next) {
+  if (laterTiersEnabled()) return next()
+  return ctx.reply(NOT_AVAILABLE_BOT)
 }
 
 /**

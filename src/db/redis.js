@@ -46,6 +46,7 @@ export function createBullConnection() {
 }
 
 let telegrafStore = null
+let telegrafClient = null
 
 /**
  * Telegraf session store, created once per process.
@@ -61,6 +62,15 @@ export function getTelegrafSessionStore() {
       if (err.message !== last) { last = err.message; console.error('Telegraf session Redis error:', err.message) }
     })
     telegrafStore = TelegrafRedisStore({ client })
+    telegrafClient = client
   }
   return telegrafStore
+}
+
+/** Close the session store's connection (tests that drive the real bot need this to exit). */
+export async function closeTelegrafSessionStore() {
+  const client = telegrafClient
+  telegrafStore = null
+  telegrafClient = null
+  if (client?.isOpen) await client.quit()
 }
