@@ -259,8 +259,9 @@ const worker = new Worker('gpu-provisioning', async (job) => {
   if (isLaterTierQueueJob(job) && !laterTiersEnabled()) {
     const { jobId, userId } = job.data || {}
     if (jobId) {
+      // Only an inference row can be failed here, never a GPU job (which holds the customer's money).
       await prisma.job.updateMany({
-        where: { id: jobId, status: 'pending' },
+        where: { id: jobId, status: 'pending', jobType: 'inference' },
         data: { status: 'failed', lastError: 'Not available yet (Tier 1 scope gate)', failedAt: new Date() }
       })
     }
@@ -275,6 +276,12 @@ const worker = new Worker('gpu-provisioning', async (job) => {
 
   if (job.name === 'provision-gpu' && job.data.jobType !== 'inference') {
     return handleProvisionJob(job.data, gpuQueue)
+  }
+
+  // A name the worker does not know used to fall through to the inference path. Refuse it
+  // instead, without any database write: nothing is failed, refunded or provisioned.
+  if (!(job.name === 'provision-gpu' && job.data?.jobType === 'inference')) {
+    throw new Error(`Unknown queue job: ${job.name} (not handled by this worker)`)
   }
 
   // --------------------------------------------------------

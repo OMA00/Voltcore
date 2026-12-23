@@ -4,9 +4,12 @@
 import test, { after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import express from 'express'
+import { readFileSync, readdirSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   LATER_TIER_FLAG, laterTiersEnabled, LATER_TIER_API_PATHS, laterTierGate, NOT_AVAILABLE_HTTP,
-  LATER_TIER_COMMANDS, laterTierBotGate, NOT_AVAILABLE_BOT, commandName, isLaterTierQueueJob
+  LATER_TIER_COMMANDS, laterTierBotGate, NOT_AVAILABLE_BOT, commandName, isLaterTierQueueJob, QUEUE_JOB_NAMES
 } from '../src/config/scope.js'
 import authRouter from '../src/routes/auth.js'
 import userRouter from '../src/routes/user.js'
@@ -172,10 +175,42 @@ test('flag on: later-tier commands reach their handlers again', async () => {
 })
 
 // ---------- Queue ----------
-test('queue: only inference work is later-tier; GPU provisioning and metering are Tier 1', () => {
+test('queue: only inference work is later-tier; GPU provisioning, metering and unknown names are not the gate\'s', () => {
   assert.equal(isLaterTierQueueJob({ name: 'meter-usage', data: { jobId: 'j' } }), false)
   assert.equal(isLaterTierQueueJob({ name: 'provision-gpu', data: { jobType: 'gpu' } }), false)
   assert.equal(isLaterTierQueueJob({ name: 'provision-gpu', data: {} }), false)
   assert.equal(isLaterTierQueueJob({ name: 'provision-gpu', data: { jobType: 'inference' } }), true)
-  assert.equal(isLaterTierQueueJob({ name: 'anything-else', data: {} }), true)
+  // An unknown name (say a future Tier 1 job carrying a GPU jobId) must never be failed by the gate.
+  assert.equal(isLaterTierQueueJob({ name: 'some-new-name', data: { jobId: 'j' } }), false)
+  assert.equal(isLaterTierQueueJob({ name: 'some-new-name', data: { jobType: 'inference' } }), false)
+  assert.equal(isLaterTierQueueJob(undefined), false)
+})
+
+// Every .js file under src, for the scans below.
+function srcFiles(dir = fileURLToPath(new URL('../src', import.meta.url))) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? srcFiles(path.join(dir, e.name)) : e.name.endsWith('.js') ? [path.join(dir, e.name)] : [])
+}
+
+test('queue: every job name added anywhere in src is classified in QUEUE_JOB_NAMES', () => {
+  const found = new Set()
+  const unreadable = []
+  for (const file of srcFiles()) {
+    const code = readFileSync(file, 'utf8')
+    for (const m of code.matchAll(/\.add(Bulk)?\(\s*(['"])?([\w-]*)/g)) {
+      // Only queue calls: the receiver name ends in queue/Queue (gpuQueue.add, queue.add).
+      const before = code.slice(Math.max(0, m.index - 40), m.index)
+      if (!/[qQ]ueue\s*$/.test(before)) continue
+      if (m[1] || !m[2]) unreadable.push(`${path.basename(file)}: ${code.slice(m.index - 20, m.index + 30).replace(/\s+/g, ' ')}`)
+      else found.add(m[3])
+    }
+  }
+  assert.deepEqual(unreadable, [], 'queue.add must use a literal job name (and no addBulk), so it can be classified')
+  assert.ok(found.size > 0, 'the scan found the queue.add calls')
+  for (const name of found) assert.ok(QUEUE_JOB_NAMES.includes(name), `unclassified queue job name: ${name}; add it to QUEUE_JOB_NAMES and give the worker a branch`)
+})
+
+test('queue: src creates exactly one BullMQ Queue', () => {
+  const hits = srcFiles().flatMap(f => (readFileSync(f, 'utf8').match(/new\s+Queue\s*\(/g) || []).map(() => path.basename(f)))
+  assert.deepEqual(hits, ['index.js'])
 })

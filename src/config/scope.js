@@ -110,11 +110,19 @@ export async function refuseLaterTierCommand(ctx, next) {
 }
 
 /**
- * True for queue work outside Tier 1. The worker's Tier 1 jobs are 'meter-usage' and
- * 'provision-gpu' for GPU jobs; everything else it would run is the inference path.
+ * Every job name that may be added to the gpu-provisioning queue. A test scans src for
+ * queue.add calls and fails on any name missing here, so a new job type must be classified
+ * (and given its own worker branch) before it can ship.
+ */
+export const QUEUE_JOB_NAMES = ['provision-gpu', 'meter-usage']
+
+/**
+ * True ONLY for inference work ('provision-gpu' with jobType 'inference'). Everything else
+ * is not the gate's business: Tier 1 GPU provisioning and metering run as before, and a name
+ * the worker does not know is refused by the worker itself without touching the database.
+ * The old rule refused any unknown name and marked its jobId row failed, which would have
+ * failed a paid GPU job (hold kept, no refund) the day a new Tier 1 job name was added.
  */
 export function isLaterTierQueueJob(job) {
-  if (job?.name === 'meter-usage') return false
-  if (job?.name === 'provision-gpu' && job?.data?.jobType !== 'inference') return false
-  return true
+  return job?.name === 'provision-gpu' && job?.data?.jobType === 'inference'
 }
